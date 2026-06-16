@@ -2,6 +2,7 @@
 
 #include "Niagara/NiagaraGraphSerializer.h"
 #include "Niagara/INiagaraNodeEncoder.h"
+#include "Niagara/NiagaraTraversalCompat.h"
 #include "NodeCode/NodeCodePropertyUtils.h"
 #include "NodeCode/NodeCodeClassCache.h"
 #include "NodeCode/NodeCodeTypes.h"
@@ -150,7 +151,7 @@ FNodeCodeGraphIR FNiagaraGraphSerializer::BuildIR(UNiagaraGraph* Graph, ENiagara
 	if (!Graph) return IR;
 
 	TArray<UNiagaraNode*> Traversal;
-	Graph->BuildTraversal(Traversal, Usage, UsageId);
+	UCPNiagaraCompat::BuildTraversal(Graph, Traversal, Usage, UsageId);
 
 	if (Traversal.Num() == 0) return IR;
 

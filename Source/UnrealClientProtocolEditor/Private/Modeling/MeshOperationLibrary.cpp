@@ -6,9 +6,11 @@
 #include "GeometryScript/MeshAssetFunctions.h"
 #include "GeometryScript/MeshQueryFunctions.h"
 #include "GeometryScript/MeshSelectionFunctions.h"
+#include "GeometryScript/MeshMaterialFunctions.h"
 #include "GeometryScript/CreateNewAssetUtilityFunctions.h"
 
 #include "Dom/JsonObject.h"
+#include "Misc/EngineVersionComparison.h"
 #include "Serialization/JsonSerializer.h"
 #include "Serialization/JsonWriter.h"
 
@@ -20,6 +22,59 @@ static FString JsonToString(const TSharedRef<FJsonObject>& Obj)
 	auto Writer = TJsonWriterFactory<TCHAR, TCondensedJsonPrintPolicy<TCHAR>>::Create(&Out);
 	FJsonSerializer::Serialize(Obj, Writer);
 	return Out;
+}
+
+static void ResetIndexList(FGeometryScriptIndexList& List, EGeometryScriptIndexType IndexType, int32 Num)
+{
+#if UE_VERSION_OLDER_THAN(5, 5, 0)
+	List.Reset(IndexType);
+	if (List.List.IsValid())
+	{
+		List.List->Reserve(Num);
+	}
+#else
+	List.Reset(IndexType, Num);
+#endif
+}
+
+template <typename ListType>
+static void ResetList(ListType& List, int32 Num)
+{
+#if UE_VERSION_OLDER_THAN(5, 5, 0)
+	List.Reset();
+	if (List.List.IsValid())
+	{
+		List.List->Reserve(Num);
+	}
+#else
+	List.Reset(Num);
+#endif
+}
+
+static void ResetPolyPath(FGeometryScriptPolyPath& Path, int32 Num)
+{
+#if UE_VERSION_OLDER_THAN(5, 5, 0)
+	Path.Reset();
+	if (Path.Path.IsValid())
+	{
+		Path.Path->Reserve(Num);
+	}
+#else
+	Path.Reset(Num);
+#endif
+}
+
+static void ResetSimplePolygon(FGeometryScriptSimplePolygon& Polygon, int32 Num)
+{
+#if UE_VERSION_OLDER_THAN(5, 5, 0)
+	Polygon.Reset();
+	if (Polygon.Vertices.IsValid())
+	{
+		Polygon.Vertices->Reserve(Num);
+	}
+#else
+	Polygon.Reset(Num);
+#endif
 }
 
 // ── DynamicMesh Lifecycle ──
@@ -109,8 +164,13 @@ UDynamicMesh* UMeshOperationLibrary::CopyFromStaticMesh(UDynamicMesh* TargetMesh
 	FGeometryScriptMeshReadLOD ReadLOD;
 	EGeometryScriptOutcomePins Outcome;
 
+#if UE_VERSION_OLDER_THAN(5, 5, 0)
+	UGeometryScriptLibrary_StaticMeshFunctions::CopyMeshFromStaticMesh(
+		SourceStaticMesh, TargetMesh, AssetOptions, ReadLOD, Outcome, nullptr);
+#else
 	UGeometryScriptLibrary_StaticMeshFunctions::CopyMeshFromStaticMeshV2(
 		SourceStaticMesh, TargetMesh, AssetOptions, ReadLOD, Outcome, true, nullptr);
+#endif
 
 	if (Outcome != EGeometryScriptOutcomePins::Success)
 	{
@@ -133,8 +193,13 @@ bool UMeshOperationLibrary::CopyToStaticMesh(UDynamicMesh* SourceMesh, UStaticMe
 	FGeometryScriptMeshWriteLOD WriteLOD;
 	EGeometryScriptOutcomePins Outcome;
 
+#if UE_VERSION_OLDER_THAN(5, 5, 0)
+	UGeometryScriptLibrary_StaticMeshFunctions::CopyMeshToStaticMesh(
+		SourceMesh, TargetStaticMesh, Options, WriteLOD, Outcome, nullptr);
+#else
 	UGeometryScriptLibrary_StaticMeshFunctions::CopyMeshToStaticMesh(
 		SourceMesh, TargetStaticMesh, Options, WriteLOD, Outcome, true, nullptr);
+#endif
 
 	if (Outcome != EGeometryScriptOutcomePins::Success)
 	{
@@ -184,7 +249,7 @@ FGeometryScriptMeshSelection UMeshOperationLibrary::SelectTrianglesByIDs(UDynami
 	if (TargetMesh)
 	{
 		FGeometryScriptIndexList IndexList;
-		IndexList.Reset(EGeometryScriptIndexType::Triangle, TriangleIDs.Num());
+		ResetIndexList(IndexList, EGeometryScriptIndexType::Triangle, TriangleIDs.Num());
 		*IndexList.List = TriangleIDs;
 		UGeometryScriptLibrary_MeshSelectionFunctions::ConvertIndexListToMeshSelection(
 			TargetMesh, IndexList, EGeometryScriptMeshSelectionType::Triangles, Selection);
@@ -198,7 +263,7 @@ FGeometryScriptMeshSelection UMeshOperationLibrary::SelectVerticesByIDs(UDynamic
 	if (TargetMesh)
 	{
 		FGeometryScriptIndexList IndexList;
-		IndexList.Reset(EGeometryScriptIndexType::Vertex, VertexIDs.Num());
+		ResetIndexList(IndexList, EGeometryScriptIndexType::Vertex, VertexIDs.Num());
 		*IndexList.List = VertexIDs;
 		UGeometryScriptLibrary_MeshSelectionFunctions::ConvertIndexListToMeshSelection(
 			TargetMesh, IndexList, EGeometryScriptMeshSelectionType::Vertices, Selection);
@@ -212,7 +277,7 @@ FGeometryScriptMeshSelection UMeshOperationLibrary::SelectPolygroupByID(UDynamic
 	if (TargetMesh)
 	{
 		FGeometryScriptIndexList IndexList;
-		IndexList.Reset(EGeometryScriptIndexType::PolygroupID, 1);
+		ResetIndexList(IndexList, EGeometryScriptIndexType::PolygroupID, 1);
 		IndexList.List->Add(PolygroupID);
 		UGeometryScriptLibrary_MeshSelectionFunctions::ConvertIndexListToMeshSelection(
 			TargetMesh, IndexList, EGeometryScriptMeshSelectionType::Polygroups, Selection);
@@ -225,8 +290,16 @@ FGeometryScriptMeshSelection UMeshOperationLibrary::SelectMaterialByID(UDynamicM
 	FGeometryScriptMeshSelection Selection;
 	if (TargetMesh)
 	{
+#if UE_VERSION_OLDER_THAN(5, 5, 0)
+		FGeometryScriptIndexList IndexList;
+		UGeometryScriptLibrary_MeshMaterialFunctions::GetTrianglesByMaterialID(
+			TargetMesh, MaterialID, IndexList);
+		UGeometryScriptLibrary_MeshSelectionFunctions::ConvertIndexListToMeshSelection(
+			TargetMesh, IndexList, EGeometryScriptMeshSelectionType::Triangles, Selection);
+#else
 		UGeometryScriptLibrary_MeshSelectionFunctions::SelectMeshElementsByMaterialID(
 			TargetMesh, MaterialID, Selection);
+#endif
 	}
 	return Selection;
 }
@@ -249,7 +322,7 @@ TArray<int32> UMeshOperationLibrary::GetSelectionIDs(FGeometryScriptMeshSelectio
 FGeometryScriptIndexList UMeshOperationLibrary::MakeIndexList(const TArray<int32>& Indices, EGeometryScriptIndexType IndexType)
 {
 	FGeometryScriptIndexList Result;
-	Result.Reset(IndexType, Indices.Num());
+	ResetIndexList(Result, IndexType, Indices.Num());
 	*Result.List = Indices;
 	return Result;
 }
@@ -262,7 +335,7 @@ TArray<int32> UMeshOperationLibrary::GetIndexListArray(FGeometryScriptIndexList 
 FGeometryScriptVectorList UMeshOperationLibrary::MakeVectorList(const TArray<FVector>& Vectors)
 {
 	FGeometryScriptVectorList Result;
-	Result.Reset(Vectors.Num());
+	ResetList(Result, Vectors.Num());
 	*Result.List = Vectors;
 	return Result;
 }
@@ -275,7 +348,7 @@ TArray<FVector> UMeshOperationLibrary::GetVectorListArray(FGeometryScriptVectorL
 FGeometryScriptPolyPath UMeshOperationLibrary::MakePolyPath(const TArray<FVector>& Points, bool bClosedLoop)
 {
 	FGeometryScriptPolyPath Result;
-	Result.Reset(Points.Num());
+	ResetPolyPath(Result, Points.Num());
 	*Result.Path = Points;
 	Result.bClosedLoop = bClosedLoop;
 	return Result;
@@ -289,7 +362,7 @@ TArray<FVector> UMeshOperationLibrary::GetPolyPathArray(FGeometryScriptPolyPath 
 FGeometryScriptSimplePolygon UMeshOperationLibrary::MakeSimplePolygon(const TArray<FVector2D>& Vertices)
 {
 	FGeometryScriptSimplePolygon Result;
-	Result.Reset(Vertices.Num());
+	ResetSimplePolygon(Result, Vertices.Num());
 	*Result.Vertices = Vertices;
 	return Result;
 }
@@ -302,7 +375,7 @@ TArray<FVector2D> UMeshOperationLibrary::GetSimplePolygonArray(FGeometryScriptSi
 FGeometryScriptColorList UMeshOperationLibrary::MakeColorList(const TArray<FLinearColor>& Colors)
 {
 	FGeometryScriptColorList Result;
-	Result.Reset(Colors.Num());
+	ResetList(Result, Colors.Num());
 	*Result.List = Colors;
 	return Result;
 }
@@ -315,7 +388,7 @@ TArray<FLinearColor> UMeshOperationLibrary::GetColorListArray(FGeometryScriptCol
 FGeometryScriptUVList UMeshOperationLibrary::MakeUVList(const TArray<FVector2D>& UVs)
 {
 	FGeometryScriptUVList Result;
-	Result.Reset(UVs.Num());
+	ResetList(Result, UVs.Num());
 	*Result.List = UVs;
 	return Result;
 }
@@ -328,7 +401,7 @@ TArray<FVector2D> UMeshOperationLibrary::GetUVListArray(FGeometryScriptUVList UV
 FGeometryScriptScalarList UMeshOperationLibrary::MakeScalarList(const TArray<double>& Scalars)
 {
 	FGeometryScriptScalarList Result;
-	Result.Reset(Scalars.Num());
+	ResetList(Result, Scalars.Num());
 	*Result.List = Scalars;
 	return Result;
 }
@@ -341,7 +414,7 @@ TArray<double> UMeshOperationLibrary::GetScalarListArray(FGeometryScriptScalarLi
 FGeometryScriptTriangleList UMeshOperationLibrary::MakeTriangleList(const TArray<FIntVector>& Triangles)
 {
 	FGeometryScriptTriangleList Result;
-	Result.Reset(Triangles.Num());
+	ResetList(Result, Triangles.Num());
 	*Result.List = Triangles;
 	return Result;
 }

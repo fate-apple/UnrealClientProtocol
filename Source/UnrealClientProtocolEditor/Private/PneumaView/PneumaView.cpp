@@ -14,6 +14,7 @@
 #include "AdvancedPreviewScene.h"
 #include "Misc/Paths.h"
 #include "Misc/DateTime.h"
+#include "Misc/EngineVersionComparison.h"
 
 #define LOCTEXT_NAMESPACE "UPneumaView"
 
@@ -34,7 +35,9 @@ namespace PneumaViewPrivate
 		{ TEXT("CollisionVisibility"),  VMI_CollisionVisibility },
 		{ TEXT("PathTracing"),          VMI_PathTracing },
 		{ TEXT("RayTracingDebug"),      VMI_RayTracingDebug },
+#if !UE_VERSION_OLDER_THAN(5, 5, 0)
 		{ TEXT("LitWireframe"),         VMI_Lit_Wireframe },
+#endif
 	};
 
 	static FString ViewModeToString(EViewModeIndex Mode)

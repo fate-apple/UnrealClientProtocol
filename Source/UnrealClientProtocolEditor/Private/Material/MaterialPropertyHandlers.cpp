@@ -6,8 +6,40 @@
 #include "Materials/MaterialExpressionSwitch.h"
 #include "Materials/MaterialExpressionSetMaterialAttributes.h"
 #include "Materials/MaterialAttributeDefinitionMap.h"
+#include "Misc/EngineVersionComparison.h"
 
 // ---- Registry ----
+
+static void RebuildCustomExpressionOutputs(UMaterialExpressionCustom* CustomExpr)
+{
+	if (!CustomExpr)
+	{
+		return;
+	}
+
+#if UE_VERSION_OLDER_THAN(5, 5, 0)
+	CustomExpr->Outputs.Reset(CustomExpr->AdditionalOutputs.Num() + 1);
+	if (CustomExpr->AdditionalOutputs.Num() == 0)
+	{
+		CustomExpr->bShowOutputNameOnPin = false;
+		CustomExpr->Outputs.Add(FExpressionOutput(TEXT("")));
+	}
+	else
+	{
+		CustomExpr->bShowOutputNameOnPin = true;
+		CustomExpr->Outputs.Add(FExpressionOutput(TEXT("return")));
+		for (const FCustomOutput& CustomOutput : CustomExpr->AdditionalOutputs)
+		{
+			if (!CustomOutput.OutputName.IsNone())
+			{
+				CustomExpr->Outputs.Add(FExpressionOutput(CustomOutput.OutputName));
+			}
+		}
+	}
+#else
+	CustomExpr->RebuildOutputs();
+#endif
+}
 
 FMaterialPropertyHandlerRegistry& FMaterialPropertyHandlerRegistry::Get()
 {
@@ -145,7 +177,7 @@ public:
 					CustomExpr->Inputs.Add(MoveTemp(DefaultInput));
 				}
 
-				CustomExpr->RebuildOutputs();
+				RebuildCustomExpressionOutputs(CustomExpr);
 				OutChanges.Add(FString::Printf(TEXT("InputNames: %d inputs"), CustomExpr->Inputs.Num()));
 			}
 		}

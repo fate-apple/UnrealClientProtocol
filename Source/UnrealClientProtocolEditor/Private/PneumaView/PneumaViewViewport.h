@@ -6,6 +6,7 @@
 #include "SEditorViewport.h"
 #include "SCommonEditorViewportToolbarBase.h"
 #include "AdvancedPreviewScene.h"
+#include "Misc/EngineVersionComparison.h"
 #include "PneumaView/PneumaViewConfig.h"
 
 class FPneumaViewEditor;
@@ -34,7 +35,11 @@ public:
 
 protected:
 	virtual TSharedRef<FEditorViewportClient> MakeEditorViewportClient() override;
+#if UE_VERSION_OLDER_THAN(5, 5, 0)
+	virtual TSharedPtr<SWidget> MakeViewportToolbar() override;
+#else
 	virtual TSharedPtr<SWidget> BuildViewportToolbar() override;
+#endif
 	virtual EVisibility OnGetViewportContentVisibility() const override;
 	virtual bool IsVisible() const override;
 

@@ -5,10 +5,17 @@
 #include "PneumaViewEditor.h"
 
 #include "AdvancedPreviewScene.h"
+#include "Misc/EngineVersionComparison.h"
+
+#if UE_VERSION_OLDER_THAN(5, 5, 0)
+#include "PreviewProfileController.h"
+#else
 #include "AdvancedPreviewSceneMenus.h"
-#include "Editor.h"
 #include "ToolMenus.h"
 #include "ViewportToolbar/UnrealEdViewportToolbar.h"
+#endif
+
+#include "Editor.h"
 
 #define LOCTEXT_NAMESPACE "SPneumaViewViewport"
 
@@ -39,7 +46,9 @@ void SPneumaViewViewport::Construct(const FArguments& InArgs)
 
 	SEditorViewport::Construct(SEditorViewport::FArguments());
 
+#if !UE_VERSION_OLDER_THAN(5, 5, 0)
 	UE::AdvancedPreviewScene::BindDefaultOnSettingsChangedHandler(PreviewScene, EditorViewportClient);
+#endif
 }
 
 TSharedRef<SEditorViewport> SPneumaViewViewport::GetViewportWidget()
@@ -68,6 +77,13 @@ TSharedRef<FEditorViewportClient> SPneumaViewViewport::MakeEditorViewportClient(
 	return EditorViewportClient.ToSharedRef();
 }
 
+#if UE_VERSION_OLDER_THAN(5, 5, 0)
+TSharedPtr<SWidget> SPneumaViewViewport::MakeViewportToolbar()
+{
+	return SNew(SCommonEditorViewportToolbarBase, SharedThis(this))
+		.PreviewProfileController(MakeShared<FPreviewProfileController>());
+}
+#else
 TSharedPtr<SWidget> SPneumaViewViewport::BuildViewportToolbar()
 {
 	const FName ViewportToolbarName = "PneumaView.ViewportToolbar";
@@ -130,6 +146,7 @@ TSharedPtr<SWidget> SPneumaViewViewport::BuildViewportToolbar()
 
 	return UToolMenus::Get()->GenerateWidget(ViewportToolbarName, ViewportToolbarContext);
 }
+#endif
 
 FEditorViewportClient* SPneumaViewViewport::GetViewportClient() const
 {

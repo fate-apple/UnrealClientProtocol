@@ -1,6 +1,7 @@
 // MIT License - Copyright (c) 2025 Italink
 
 #include "NiagaraOperationLibrary.h"
+#include "Niagara/NiagaraTraversalCompat.h"
 #include "UCPJsonUtils.h"
 
 #include "NiagaraSystem.h"
@@ -27,6 +28,7 @@
 #include "ViewModels/Stack/NiagaraStackGraphUtilities.h"
 #include "ViewModels/Stack/NiagaraParameterHandle.h"
 
+#include "Misc/EngineVersionComparison.h"
 #include "ScopedTransaction.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogNiagaraOp, Log, All);
@@ -208,7 +210,7 @@ static TArray<UNiagaraNodeFunctionCall*> GetModulesInUsage(UNiagaraGraph* Graph,
 	if (!Graph) return Result;
 
 	TArray<UNiagaraNode*> Traversal;
-	Graph->BuildTraversal(Traversal, Usage, FGuid());
+	UCPNiagaraCompat::BuildTraversal(Graph, Traversal, Usage, FGuid());
 
 	for (UNiagaraNode* Node : Traversal)
 	{
@@ -424,7 +426,7 @@ FString UNiagaraOperationLibrary::GetModules(UObject* SystemOrEmitter, const FSt
 }
 
 // ---- Module Input Operations ----
-// Uses exported: GetOrCreateStackFunctionInputOverridePin, SetLinkedParameterValueForFunctionInput, SetDynamicInputForFunctionInput
+// Uses exported stack graph utilities for override pins and dynamic inputs.
 
 FString UNiagaraOperationLibrary::SetModuleInputValue(UObject* SystemOrEmitter, const FString& ScriptUsage, const FString& ModuleNodeGuid, const FString& InputName, const FString& Value)
 {
@@ -504,8 +506,14 @@ FString UNiagaraOperationLibrary::SetModuleInputBinding(UObject* SystemOrEmitter
 	UEdGraphPin& Pin = FNiagaraStackGraphUtilities::GetOrCreateStackFunctionInputOverridePin(*FC, AliasedHandle, InputType, FGuid(), FGuid());
 
 	FNiagaraVariable LinkedVar(InputType, FName(*LinkedParamName));
+#if UE_VERSION_OLDER_THAN(5, 5, 0)
+	TSet<FNiagaraVariable> Known;
+	FNiagaraStackGraphUtilities::SetLinkedValueHandleForFunctionInput(
+		Pin, FNiagaraParameterHandle(FName(*LinkedParamName)), Known);
+#else
 	TSet<FNiagaraVariableBase> Known;
 	FNiagaraStackGraphUtilities::SetLinkedParameterValueForFunctionInput(Pin, LinkedVar, Known);
+#endif
 
 	Ctx.Graph->NotifyGraphChanged();
 	return SuccessResult(FString::Printf(TEXT("Bound %s -> %s"), *InputName, *LinkedParamName));
