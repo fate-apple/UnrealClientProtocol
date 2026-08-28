@@ -16,6 +16,7 @@
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonWriter.h"
 #include "Serialization/JsonSerializer.h"
+#include "Misc/EngineVersionComparison.h"
 #include "ScopedTransaction.h"
 #include "Kismet2/BlueprintEditorUtils.h"
 
@@ -258,17 +259,22 @@ FWidgetTreeSerializer::FWidgetEntry FWidgetTreeSerializer::ParseEntryLine(const 
 		{
 			for (const auto& Pair : (*SlotObj)->Values)
 			{
+#if UE_VERSION_NEWER_THAN(5, 7, 0)
+				const FString Key(Pair.Key.ToView());
+#else
+				const FString& Key = Pair.Key;
+#endif
 				if (Pair.Value->Type == EJson::String)
 				{
-					Entry.SlotProperties.Add(Pair.Key, Pair.Value->AsString());
+					Entry.SlotProperties.Add(Key, Pair.Value->AsString());
 				}
 				else
 				{
 					FString ValueStr;
 					TSharedRef<TJsonWriter<TCHAR, TCondensedJsonPrintPolicy<TCHAR>>> Writer =
 						TJsonWriterFactory<TCHAR, TCondensedJsonPrintPolicy<TCHAR>>::Create(&ValueStr);
-					FJsonSerializer::Serialize(Pair.Value, Pair.Key, Writer);
-					Entry.SlotProperties.Add(Pair.Key, MoveTemp(ValueStr));
+					FJsonSerializer::Serialize(Pair.Value, Key, Writer);
+					Entry.SlotProperties.Add(Key, MoveTemp(ValueStr));
 				}
 			}
 		}
@@ -276,22 +282,27 @@ FWidgetTreeSerializer::FWidgetEntry FWidgetTreeSerializer::ParseEntryLine(const 
 
 	for (const auto& Pair : JsonObj->Values)
 	{
-		if (Pair.Key == TEXT("Type") || Pair.Key == TEXT("bIsVariable") || Pair.Key == TEXT("Slot"))
+#if UE_VERSION_NEWER_THAN(5, 7, 0)
+		const FString Key(Pair.Key.ToView());
+#else
+		const FString& Key = Pair.Key;
+#endif
+		if (Key == TEXT("Type") || Key == TEXT("bIsVariable") || Key == TEXT("Slot"))
 		{
 			continue;
 		}
 
 		if (Pair.Value->Type == EJson::String)
 		{
-			Entry.Properties.Add(Pair.Key, Pair.Value->AsString());
+			Entry.Properties.Add(Key, Pair.Value->AsString());
 		}
 		else
 		{
 			FString ValueStr;
 			TSharedRef<TJsonWriter<TCHAR, TCondensedJsonPrintPolicy<TCHAR>>> Writer =
 				TJsonWriterFactory<TCHAR, TCondensedJsonPrintPolicy<TCHAR>>::Create(&ValueStr);
-			FJsonSerializer::Serialize(Pair.Value, Pair.Key, Writer);
-			Entry.Properties.Add(Pair.Key, MoveTemp(ValueStr));
+			FJsonSerializer::Serialize(Pair.Value, Key, Writer);
+			Entry.Properties.Add(Key, MoveTemp(ValueStr));
 		}
 	}
 

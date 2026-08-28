@@ -331,7 +331,7 @@ TSharedPtr<FJsonObject> FUCPFunctionInvoker::DescribeFunction(
 		ParamObj->SetBoolField(TEXT("isReturn"), It->HasAnyPropertyFlags(CPF_ReturnParm));
 		ParamObj->SetBoolField(TEXT("isOut"), It->HasAnyPropertyFlags(CPF_OutParm) && !It->HasAnyPropertyFlags(CPF_ReturnParm));
 		ParamObj->SetBoolField(TEXT("isRef"), It->HasAnyPropertyFlags(CPF_ReferenceParm));
-
+#if WITH_EDITOR
 		if (Func->HasMetaData(TEXT("WorldContext")))
 		{
 			FString WcParam = Func->GetMetaData(TEXT("WorldContext"));
@@ -340,6 +340,7 @@ TSharedPtr<FJsonObject> FUCPFunctionInvoker::DescribeFunction(
 				ParamObj->SetBoolField(TEXT("autoWorldContext"), true);
 			}
 		}
+#endif
 
 		ParamsArray.Add(MakeShared<FJsonValueObject>(ParamObj));
 	}

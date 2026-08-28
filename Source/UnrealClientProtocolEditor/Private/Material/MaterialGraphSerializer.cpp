@@ -1,7 +1,6 @@
 // MIT License - Copyright (c) 2025 Italink
 
 #include "Material/MaterialGraphSerializer.h"
-#include "Material/MaterialExpressionInputCompat.h"
 #include "NodeCode/NodeCodeClassCache.h"
 #include "Material/IMaterialPropertyHandler.h"
 #include "NodeCode/NodeCodeTextFormat.h"

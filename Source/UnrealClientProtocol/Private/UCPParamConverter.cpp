@@ -22,10 +22,13 @@ FString FUCPParamConverter::JsonToParams(
 	}
 
 	FString WorldContextParamName;
+
+#if WITH_EDITOR
 	if (Function->HasMetaData(TEXT("WorldContext")))
 	{
 		WorldContextParamName = Function->GetMetaData(TEXT("WorldContext"));
 	}
+#endif
 
 	for (TFieldIterator<FProperty> It(Function); It && It->HasAnyPropertyFlags(CPF_Parm); ++It)
 	{

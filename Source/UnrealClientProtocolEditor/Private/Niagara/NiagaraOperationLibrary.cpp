@@ -1,7 +1,6 @@
 // MIT License - Copyright (c) 2025 Italink
 
 #include "NiagaraOperationLibrary.h"
-#include "Niagara/NiagaraTraversalCompat.h"
 #include "UCPJsonUtils.h"
 
 #include "NiagaraSystem.h"
@@ -210,7 +209,7 @@ static TArray<UNiagaraNodeFunctionCall*> GetModulesInUsage(UNiagaraGraph* Graph,
 	if (!Graph) return Result;
 
 	TArray<UNiagaraNode*> Traversal;
-	UCPNiagaraCompat::BuildTraversal(Graph, Traversal, Usage, FGuid());
+	Graph->BuildTraversal(Traversal, Usage, FGuid());
 
 	for (UNiagaraNode* Node : Traversal)
 	{
