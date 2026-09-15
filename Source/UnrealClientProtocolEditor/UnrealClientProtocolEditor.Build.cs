@@ -31,7 +31,6 @@ public class UnrealClientProtocolEditor : ModuleRules
 			"UnrealEd",
 			"MaterialEditor",
 			"BlueprintGraph",
-			"KismetCompiler",
 			"UMG",
 			"UMGEditor",
 			"Json",
@@ -62,6 +61,16 @@ public class UnrealClientProtocolEditor : ModuleRules
 		if (Target.Platform == UnrealTargetPlatform.Win64)
 		{
 			PrivateDependencyModuleNames.Add("LiveCoding");
+		}
+
+		// UE6 merged KismetCompiler into the existing BlueprintGraph dependency.
+		if (Target.Version.MajorVersion < 6)
+		{
+			PrivateDependencyModuleNames.Add("KismetCompiler");
+		}
+		else
+		{
+			PrivateDependencyModuleNames.Add("EditorViewport");
 		}
 	}
 }

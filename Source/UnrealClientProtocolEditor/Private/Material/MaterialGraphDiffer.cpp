@@ -697,7 +697,7 @@ FNodeCodeDiffResult FMaterialGraphDiffer::DiffAndApply(
 		}
 		UMaterialEditingLibrary::RecompileMaterial(Material);
 		GShaderCompilingManager->FinishAllCompilation();
-#if ENGINE_MINOR_VERSION >= 7
+#if ENGINE_MAJOR_VERSION > 5 || (ENGINE_MAJOR_VERSION == 5 && ENGINE_MINOR_VERSION >= 7)
 		const FMaterialResource* MatResource = Material->GetMaterialResource(GMaxRHIShaderPlatform);
 #else
 		const FMaterialResource* MatResource = Material->GetMaterialResource(GMaxRHIFeatureLevel);
