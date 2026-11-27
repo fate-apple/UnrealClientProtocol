@@ -26,7 +26,6 @@ UObject path parameters (System, Emitter, Script, etc.) are auto-resolved by UCP
 | `RemoveUserParameter` | `System`(path), `ParamName` | Remove User parameter |
 | `AddModule` | `SystemOrEmitter`(path), `ScriptUsage`, `ModuleScript`(path), `Index` | Add module to stack |
 | `RemoveModule` | `SystemOrEmitter`(path), `ScriptUsage`, `ModuleNodeGuid` | Remove module |
-| `MoveModule` | `SystemOrEmitter`(path), `ScriptUsage`, `ModuleNodeGuid`, `NewIndex` | Reorder module |
 | `SetModuleEnabled` | `SystemOrEmitter`(path), `ScriptUsage`, `ModuleNodeGuid`, `bEnabled` | Enable/disable module |
 | `GetModules` | `SystemOrEmitter`(path), `ScriptUsage` | List modules with name/guid/enabled/scriptPath |
 | `SetModuleInputValue` | `SystemOrEmitter`(path), `ScriptUsage`, `ModuleNodeGuid`, `InputName`, `Value` | Set input to literal (Rapid Iteration) |
@@ -96,9 +95,11 @@ CDO: `/Script/UnrealClientProtocolEditor.Default__NodeCodeEditingLibrary`
 
 ## ScriptUsage Values
 
-Use these strings for `ScriptUsage` parameter:
+For system or emitter stack calls, use the stage names accepted by `ScriptUsage`.
 
-`SystemSpawn`, `SystemUpdate`, `EmitterSpawn`, `EmitterUpdate`, `ParticleSpawn`, `ParticleUpdate`, `ParticleEvent`, `SimulationStage`, `Module`, `Function`, `DynamicInput`
+`SystemSpawn`, `SystemUpdate`, `EmitterSpawn`, `EmitterUpdate`, `ParticleSpawn`, `ParticleUpdate`, `ParticleEvent`, `SimulationStage`
+
+For standalone scripts, use their actual object paths and sections from `Outline`.
 
 ## Parameter Namespaces
 
@@ -116,7 +117,7 @@ Use these strings for `ScriptUsage` parameter:
 
 ## Module Input Setting Methods
 
-Modules can have their inputs set in four ways:
+The stack can use these input modes.
 
 1. **Literal Value** (`SetModuleInputValue`) — stored as Rapid Iteration Parameter in `Constants.EmitterName.ModuleName.InputName`, no graph nodes
 2. **Binding** (`SetModuleInputBinding`) — ParameterMapGet reads another parameter (e.g. `User.MyParam`, `Emitter.SpawnRate`)
@@ -124,56 +125,25 @@ Modules can have their inputs set in four ways:
 4. **Data Interface** — a NiagaraNodeInput provides a data interface object
 5. **Default** — module's built-in default, no override
 
-## Workflow
+## Read and edit a live system
 
-### Exploring a System
-
-```json
-// 1. Get system structure
-{"object":"...NodeCodeEditingLibrary","function":"Outline","params":{"AssetPath":"/Game/FX/NS_Fountain"}}
-
-// 2. Read emitter list
-{"object":"...NodeCodeEditingLibrary","function":"ReadGraph","params":{"AssetPath":"/Game/FX/NS_Fountain","Section":"Emitters"}}
-
-// 3. Deep-dive into an emitter (use ObjectPath from step 2)
-{"object":"...NodeCodeEditingLibrary","function":"Outline","params":{"AssetPath":"/Game/FX/NS_Fountain.NS_Fountain:Fountain"}}
-```
-
-### Modifying Module Stack
+Start with the real system object path and read its `Outline`, then read `Emitters`. The following request shows the NodeCode entry. Substitute the system path from the project.
 
 ```json
-// Add a module
-{"object":"...NiagaraOperationLibrary","function":"AddModule","params":{"EmitterPath":"...Fountain","ScriptUsage":"ParticleSpawn","ModuleAssetPath":"/Niagara/Modules/AddVelocity","Index":1}}
-
-// Set module input to a value
-{"object":"...NiagaraOperationLibrary","function":"SetModuleInputValue","params":{"EmitterPath":"...Fountain","ScriptUsage":"ParticleSpawn","ModuleGuid":"...","InputName":"Velocity","Value":"(X=0,Y=0,Z=100)"}}
-
-// Bind module input to User parameter
-{"object":"...NiagaraOperationLibrary","function":"SetModuleInputBinding","params":{"EmitterPath":"...Fountain","ScriptUsage":"ParticleSpawn","ModuleGuid":"...","InputName":"Velocity","LinkedParamName":"User.InitialVelocity"}}
+{"object":"/Script/UnrealClientProtocolEditor.Default__NodeCodeEditingLibrary","function":"ReadGraph","params":{"AssetPath":"<SystemObjectPath>","Section":"Emitters"}}
 ```
 
-### Editing a Module Script's Internal Graph
+1. Use the returned emitter `ObjectPath` with `GetModules(SystemOrEmitter, ScriptUsage)`. Identify the stage and module GUID, including whether the module is enabled. Read `Renderers` to get the renderer object path and check its position, size, facing, pivot and material. Use the [object skill](../unreal-object-operation/SKILL.md) for detailed property reads.
+2. `GetModuleInputs` enumerates the function-node signature and looks up overrides for those entries. A script-backed node can have an empty signature even when the Niagara editor shows inputs. Read the actual stack in that session before editing a missing input. Confirm its type and override mode. Re-read the exposed inputs after changing a static switch.
+3. For stack mutations, use the matching API in the table, with the resolved `SystemOrEmitter`, `ScriptUsage`, and `ModuleNodeGuid` when addressing an existing node. For a script graph, preserve node GUIDs and use `ReadGraph` and `WriteGraph` on that script. Check the return value, compiled bindings, and read-back of the changed asset. Save and reopen when persistence matters.
 
-```
-ReadGraph("/Game/FX/Modules/MyModule", "Module")
-→ Text representation of the node graph
+## Verify centers, sprite reach, and rendered light
 
-WriteGraph("/Game/FX/Modules/MyModule", "Module", <modified text>)
-→ Diff result
-```
+- **Simulation.** Identify the writer for position, its coordinate space, distribution and any update motion. A filled-disc radius limits the spawn-center positions at spawn. To make a claim about a later frame, measure positions at that simulation age, using a position read-back such as a matching native Niagara Sim Cache.
+- **Sprite footprint.** A renderer expands each bound position using size, pivot and rendered orientation. The visible portion depends on the material's opacity, blending and depth. A sprite can display outside a spawn disk even if every center remains inside. Compare at the same simulation age and camera. Hold centers fixed while varying size, or register center positions and the circle to the same rendered frame. Check an actual edge against the same view without the effect. [Epic's Sprite Renderer reference](https://dev.epicgames.com/documentation/unreal-engine/render-module-reference-for-niagara-effects-in-unreal-engine#sprite-renderer)
+- **Light.** Keep lighting, exposure, bloom and occluders fixed for a size or material-edge test. A luminous halo can spread beyond the sprite's opacity footprint. If judging light cast on the scene, use an unaffected baseline and a lit consumer frame that shows the receiving surface. Binding read-back or a Sim Cache alone cannot settle either pixel claim.
 
-### Modifying Renderer Properties
-
-```json
-// Get renderer list
-{"object":"...NodeCodeEditingLibrary","function":"ReadGraph","params":{"AssetPath":"...Fountain","Section":"Renderers"}}
-
-// Read detailed renderer properties via reflection
-{"object":"...ObjectOperationLibrary","function":"DescribeObject","params":{"ObjectPath":"...SpriteRenderer_0"}}
-
-// Set renderer property
-{"object":"...ObjectOperationLibrary","function":"SetObjectProperty","params":{"ObjectPath":"...SpriteRenderer_0","PropertyName":"Material","JsonValue":"\"/Game/Materials/M_Particle\""}}
-```
+For a black or unchanged capture, follow the [shared capture diagnostic](../unreal-client-protocol/SKILL.md#verify-what-the-consumer-receives). Check the current system and emitter age, live particle count, enabled renderer and bound material in the intended view. A successful particle read with a blank image establishes simulation data only.
 
 ## Node Types in Graph Sections
 
@@ -191,27 +161,10 @@ WriteGraph("/Game/FX/Modules/MyModule", "Module", <modified text>)
 
 ### Working with ScratchPad (Local Module) Scripts
 
-ScratchPad scripts are inline module/function/dynamic-input scripts embedded within a System or Emitter. They appear in `[ScratchPadScripts]` and are referenced in graphs as `FunctionCall:ScratchPad:<Name>`.
-
-```json
-// 1. Read ScratchPad list from source system
-{"object":"...NodeCodeEditingLibrary","function":"ReadGraph","params":{"AssetPath":"/Game/FX/NS_Source","Section":"ScratchPadScripts"}}
-
-// 2. Create matching ScratchPad scripts in target system
-{"object":"...NiagaraOperationLibrary","function":"CreateScratchPadScript","params":{"SystemOrEmitter":"/Game/FX/NS_Target","ScriptName":"MyModule","Usage":"Module","ModuleUsageBitmask":56}}
-
-// 3. Read source ScratchPad internal graph (use ObjectPath from step 1)
-{"object":"...NodeCodeEditingLibrary","function":"ReadGraph","params":{"AssetPath":"/Game/FX/NS_Source.NS_Source:MyModule","Section":"Module"}}
-
-// 4. Write to target ScratchPad (use ObjectPath from step 2)
-{"object":"...NodeCodeEditingLibrary","function":"WriteGraph","params":{"AssetPath":"/Game/FX/NS_Target.NS_Target:MyModule","Section":"Module","GraphText":"..."}}
-
-// 5. Now write stage graphs — FunctionCall:ScratchPad:MyModule auto-resolves to target system's script
-```
+Read `ScratchPadScripts` on the source system or emitter. For a local module, use `CreateScratchPadScript(SystemOrEmitter, ScriptName, Usage, ModuleUsageBitmask)` with `Usage` set to `Module` and the source's usage bitmask. Verify the created script's usage and actual object path before copying with `ReadGraph` and `WriteGraph`. Read back the target stage and verify that its `FunctionCall:ScratchPad:<Name>` resolves to the target's local copy.
 
 ## Important Notes
 
 - **GUID Preservation**: When editing graphs with WriteGraph, preserve existing node `#guid` values to ensure correct diff matching.
 - **Emitters are embedded**: Emitters inside a System are copies, not references. Access them via ObjectPath from the `[Emitters]` section.
 - **ParticleAttributes are read-only**: They are derived from compiled scripts. To add/remove particle attributes, add/remove modules that write to `Particles.` namespace.
-- **Prefer OperationLibrary for module stack changes**: Use AddModule/RemoveModule/SetModuleInput instead of WriteGraph for System/Emitter stage graphs, as these APIs correctly handle Rapid Iteration parameters and Override node management.

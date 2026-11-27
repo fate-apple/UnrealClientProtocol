@@ -83,14 +83,9 @@ Operate on UObjects through UCP's `call` command. This skill covers two function
 {"object":"/Script/UnrealClientProtocolEditor.Default__ObjectEditorOperationLibrary","function":"GetTransactionState"}
 ```
 
-**Undo last transaction (unconditional):**
+**Guarded undo with a verified transaction token:**
 ```json
-{"object":"/Script/UnrealClientProtocolEditor.Default__ObjectEditorOperationLibrary","function":"UndoTransaction"}
-```
-
-**Safe undo (only if top transaction matches):**
-```json
-{"object":"/Script/UnrealClientProtocolEditor.Default__ObjectEditorOperationLibrary","function":"UndoTransaction","params":{"Keyword":"UCP-A1B2C3D4"}}
+{"object":"/Script/UnrealClientProtocolEditor.Default__ObjectEditorOperationLibrary","function":"UndoTransaction","params":{"Keyword":"<VerifiedTransactionToken>"}}
 ```
 
 **Force-replace references:**
@@ -113,21 +108,9 @@ When using `SetObjectProperty`, the `JsonValue` parameter is a JSON string:
 
 ## Safe Undo/Redo Pattern
 
-Every UCP call returns an `id` field (e.g. `"UCP-A1B2C3D4"`) that identifies the Undo transaction. Use this ID as the `Keyword` parameter when undoing to ensure you only undo your own operations:
-
-1. Make a call → response contains `"id":"UCP-A1B2C3D4"`
-2. If the call produced an undesired result, undo it with `UndoTransaction(Keyword="UCP-A1B2C3D4")`
-3. If the top of the Undo stack is NOT your operation (e.g. user did something manually), the undo will be rejected with an error showing the actual top transaction title.
-
-This prevents accidentally undoing user's manual edits.
-
-**When to use Keyword:**
-- After a failed or undesired operation — pass the ID you just received
-- For "try and rollback" patterns — record ID, check result, undo if wrong
-
-**When to omit Keyword:**
-- When the user explicitly asks to undo (they expect any undo)
-- When calling `GetTransactionState` to inspect the stack
+1. Read `GetTransactionState` before and after your mutation. The raw wire `id` is used to title the editor transaction. The bundled CLI omits `id`, and a request can leave no undo record.
+2. If the change needs to be reverted, verify the matching wire token or uniquely attributable `undoTitle` at the top of the stack. Pass that verified token as `Keyword`. If ownership is unclear or the top entry changed, stop and leave the stack untouched. For redo, use `redoTitle` and the same ownership check.
+3. Check the inner `ReturnValue` for a refusal from the guard. The editor matches `Keyword` against the current title. Read back the affected property or asset after the operation.
 
 ## Decision Flow
 
